@@ -1945,9 +1945,10 @@ impl blaze_lir::legalize::QuadRoutines for NoQuad {
 fn x64_lanes_needed(view: &View<'_>, machine: Machine) -> bool {
     let (avx2, avx512) = (machine.features & Machine::AVX2 != 0, machine.features & Machine::AVX512 != 0);
     let held = |ty: blaze_lir::Ty| {
+        // popcorn-local stepping stone: hold no vector type, so x86-64 always takes vector code to its
+        // lanes (scalar) before selection; this Stage 0's vector selector refuses ops later commits added.
+        let _ = (avx2, avx512);
         matches!(ty.form(), blaze_lir::ty::Form::Scalar | blaze_lir::ty::Form::Compound)
-            || x86_64::is_x64_vec_ty(ty, avx2, avx512).is_some()
-            || lir_helpers::is_vec_mask_ty(ty).is_some()
     };
     view.tys.iter().any(|&bits| !held(blaze_lir::Ty(bits)))
         || view.sig_params.iter().any(|p| !held(blaze_lir::Ty(p.ty)))
