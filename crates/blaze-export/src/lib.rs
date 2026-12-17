@@ -42,6 +42,7 @@ pub mod eh_out;
 pub mod elf;
 pub mod error;
 pub mod export;
+mod glibc_versions;
 /// Function ordering and locality scoring shared by native exports and boot images.
 pub mod exttsp {
     pub use blaze_exttsp::{

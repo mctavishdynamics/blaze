@@ -16,7 +16,7 @@
 //!
 //! Facts marked "to verify" (by the Linux run test, not written yet: the host test is macOS's):
 //! glibc's `ld.so` accepts the dynamic section's tables in a load after the data; an
-//! unversioned reference binds to glibc's default version of the name; a one-bucket SysV hash
+//! unversioned reference binds to the name's OLDEST glibc version (so x86-64 imports with compat versions carry `DT_VERNEED`, see `glibc_versions`); a one-bucket SysV hash
 //! with every chain empty is a valid table for an executable that exports nothing.
 
 #![forbid(unsafe_code)]
@@ -208,7 +208,40 @@ pub(crate) const DF_1_NOW: u64 = 0x1;
 /// `DF_1_NOW | DF_1_PIE`.
 const DF_1: u64 = DF_1_NOW | 0x0800_0000;
 /// The base dynamic section's entries (excluding extra native `DT_NEEDED` and `DT_INIT_ARRAY`).
-const DYN_COUNT: u64 = 16;
+/// (+3: `DT_VERSYM`, `DT_VERNEED`, `DT_VERNEEDNUM` when x86-64 glibc imports need versions.)
+const DYN_COUNT: u64 = 19;
+const DT_VERSYM: u64 = 0x6FFF_FFF0;
+const DT_VERNEED: u64 = 0x6FFF_FFFE;
+const DT_VERNEEDNUM: u64 = 0x6FFF_FFFF;
+/// At most this many distinct (library, version) needs; glibc 2.44 x86-64 defaults use fewer than 40.
+const MAX_VERSION_NEEDS: usize = 64;
+
+/// One `DT_VERNEED` auxiliary: index into [`ELF_LIBS`], the version name, its `DT_STRTAB`
+/// offset, and the version index the `.gnu.version` entries name (2.. ; 0 local, 1 global).
+#[derive(Clone, Copy)]
+struct VersionNeed {
+    lib: usize,
+    version: &'static str,
+    name_at: u32,
+    index: u16,
+}
+
+const ELF_LIBS: [&str; 3] = [LIBC, LIBM, LIBGCC_S];
+
+/// The default version a static linker binds `name` to, when glibc (x86-64) has more than one:
+/// `(index into ELF_LIBS, version)`. An unversioned reference would bind to the OLDEST version
+/// instead (glibc `ld.so`), e.g. base `realpath@GLIBC_2.2.5`, which refuses a NULL buffer.
+fn x86_64_glibc_default(name: &[u8]) -> Option<(usize, &'static str)> {
+    let table = super::glibc_versions::X86_64_GLIBC_DEFAULTS;
+    let at = table.binary_search_by(|&(n, _, _)| n.as_bytes().cmp(name)).ok()?;
+    let &(_, lib, version) = table.get(at)?;
+    let lib = ELF_LIBS.iter().position(|&l| l == lib)?;
+    Some((lib, version))
+}
+
+fn version_index(needs: &[VersionNeed], lib: usize, version: &str) -> Option<u16> {
+    needs.iter().find(|n| n.lib == lib && n.version == version).map(|n| n.index)
+}
 /// Static-PIE dynamic section's entries (excluding optional `DT_INIT_ARRAY`/`DT_INIT_ARRAYSZ`):
 /// `DT_RELA`, `DT_RELASZ`, `DT_RELAENT`, `DT_RELACOUNT`, `DT_FLAGS`, `DT_FLAGS_1`, `DT_NULL`.
 const DYN_COUNT_STATIC_PIE: u64 = 7;
@@ -955,6 +988,9 @@ fn plan_and_write_image_par<R: ExportRunner, S: EmitSink>(
     let mut needed_libm = 0u32;
     let mut needed_libgcc_s = 0u32;
     let mut soname_at = None;
+    let mut needs = [VersionNeed { lib: 0, version: "", name_at: 0, index: 0 }; MAX_VERSION_NEEDS];
+    let mut need_count = 0usize;
+    let mut ver_tables: Option<(u64, u64, u64)> = None;
     #[cfg(feature = "native")]
     let native_sym_base = 1u64 + u64_of(kept.len(), "ELF symbol count")?;
     if !is_static_pie {
@@ -1027,6 +1063,36 @@ fn plan_and_write_image_par<R: ExportRunner, S: EmitSink>(
             dynstr.extend_from_slice(exp.name.as_bytes());
             dynstr.push(0);
         }
+        // Symbol versions (x86-64 only; AArch64 glibc's base 2.17 has no compat versions).
+        if arch == ElfArch::X86_64 {
+            for &idx in kept.iter() {
+                let imp_idx = usize_of(u64::from(idx), "a program import index")?;
+                let Some(import) = laid.imports.get(imp_idx) else { continue };
+                let Some((lib, version)) = x86_64_glibc_default(import.name.as_bytes()) else { continue };
+                if version_index(&needs[..need_count], lib, version).is_none() {
+                    let name_at = u32_of(dynstr.len(), "DT_STRTAB offset")?;
+                    dynstr.extend_from_slice(version.as_bytes());
+                    dynstr.push(0);
+                    let slot = needs.get_mut(need_count).ok_or(ExportError::TooLarge { what: "ELF version needs", len: u64_of(need_count, "ELF version needs")? })?;
+                    *slot = VersionNeed { lib, version, name_at, index: u16::try_from(need_count + 2).map_err(|_| bad_range)? };
+                    need_count += 1;
+                }
+            }
+            #[cfg(feature = "native")]
+            if let Some(m) = native {
+                for imp in m.imports.iter() {
+                    let Some((lib, version)) = x86_64_glibc_default(imp.name) else { continue };
+                    if version_index(&needs[..need_count], lib, version).is_none() {
+                        let name_at = u32_of(dynstr.len(), "DT_STRTAB offset")?;
+                        dynstr.extend_from_slice(version.as_bytes());
+                        dynstr.push(0);
+                        let slot = needs.get_mut(need_count).ok_or(ExportError::TooLarge { what: "ELF version needs", len: u64_of(need_count, "ELF version needs")? })?;
+                        *slot = VersionNeed { lib, version, name_at, index: u16::try_from(need_count + 2).map_err(|_| bad_range)? };
+                        need_count += 1;
+                    }
+                }
+            }
+        }
         dynstr_at = u64_of(meta.len(), "meta offset")?;
         dynstr_len = u64_of(dynstr.len(), "DT_STRSZ")?;
         meta.extend_from_slice(&dynstr);
@@ -1058,6 +1124,60 @@ fn plan_and_write_image_par<R: ExportRunner, S: EmitSink>(
         }
         bytes::pad(&mut meta, 8, bad_range,
             |cause| ExportError::Allocation { what: "ELF metadata padding", cause })?;
+        if need_count > 0 {
+            let needs = needs.get(..need_count).ok_or(bad_range)?;
+            // `.gnu.version`: one u16 per `.dynsym` entry, in `.dynsym` order.
+            let versym_at = u64_of(meta.len(), "meta offset")?;
+            bytes::u16(&mut meta, 0);
+            for &idx in kept.iter() {
+                let imp_idx = usize_of(u64::from(idx), "a program import index")?;
+                let ver = laid.imports.get(imp_idx)
+                    .and_then(|import| x86_64_glibc_default(import.name.as_bytes()))
+                    .and_then(|(lib, version)| version_index(needs, lib, version));
+                bytes::u16(&mut meta, ver.unwrap_or(1));
+            }
+            #[cfg(feature = "native")]
+            if let Some(m) = native {
+                for imp in m.imports.iter() {
+                    let ver = x86_64_glibc_default(imp.name).and_then(|(lib, version)| version_index(needs, lib, version));
+                    bytes::u16(&mut meta, ver.unwrap_or(1));
+                }
+            }
+            for _ in exports {
+                bytes::u16(&mut meta, 1);
+            }
+            bytes::pad(&mut meta, 8, bad_range,
+            |cause| ExportError::Allocation { what: "ELF metadata padding", cause })?;
+            // `.gnu.version_r`: one `Elf64_Verneed` per library, each followed by its `Elf64_Vernaux`.
+            let verneed_at = u64_of(meta.len(), "meta offset")?;
+            let lib_files = [needed_libc, needed_libm, needed_libgcc_s];
+            let libs_used = (0..ELF_LIBS.len()).filter(|&l| needs.iter().any(|n| n.lib == l)).count();
+            let mut libs_done = 0usize;
+            for (lib, &file) in lib_files.iter().enumerate() {
+                let cnt = needs.iter().filter(|n| n.lib == lib).count();
+                if cnt == 0 {
+                    continue;
+                }
+                libs_done += 1;
+                bytes::u16(&mut meta, 1); // vn_version
+                bytes::u16(&mut meta, u16::try_from(cnt).map_err(|_| bad_range)?);
+                bytes::u32(&mut meta, file);
+                bytes::u32(&mut meta, 16); // vn_aux
+                bytes::u32(&mut meta, if libs_done == libs_used { 0 } else { u32_of(16 + 16 * cnt, "vn_next")? });
+                let mut k = 0usize;
+                for n in needs.iter().filter(|n| n.lib == lib) {
+                    k += 1;
+                    bytes::u32(&mut meta, elf_sysv_hash(n.version.as_bytes()));
+                    bytes::u16(&mut meta, 0); // vna_flags
+                    bytes::u16(&mut meta, n.index);
+                    bytes::u32(&mut meta, n.name_at);
+                    bytes::u32(&mut meta, if k == cnt { 0 } else { 16 });
+                }
+            }
+            bytes::pad(&mut meta, 8, bad_range,
+            |cause| ExportError::Allocation { what: "ELF metadata padding", cause })?;
+            ver_tables = Some((versym_at, verneed_at, u64_of(libs_used, "DT_VERNEEDNUM")?));
+        }
     }
     let rela_at = u64_of(meta.len(), "meta offset")?;
     let got_at = laid.got_at;
@@ -1488,6 +1608,11 @@ fn plan_and_write_image_par<R: ExportRunner, S: EmitSink>(
             (DT_FLAGS, dt_flags),
             (DT_FLAGS_1, dt_flags_1),
         ]);
+        if let Some((versym_at, verneed_at, verneed_num)) = ver_tables {
+            dyn_entries.push((DT_VERSYM, meta_at + versym_at));
+            dyn_entries.push((DT_VERNEED, meta_at + verneed_at));
+            dyn_entries.push((DT_VERNEEDNUM, verneed_num));
+        }
         if !is_dylib {
             dyn_entries.push((DT_DEBUG, 0));
         }
