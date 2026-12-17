@@ -885,8 +885,17 @@ fn resolve_linux_sysroot_inner<'a>(
                             let raw_link = raw_link_os
                                 .to_str()
                                 .ok_or_else(|| NativeSettingError::NotUtf8 { path: GuardedString::from_str_in(full.0.as_str(), alloc) })?;
-                            let meta = stat_meta(full.0.as_str())
-                                .map_err(|error| NativeSettingError::NoSdk { path: GuardedString::from_str_in(full.0.as_str(), alloc), error })?;
+                            // A dangling link (e.g. a multilib `32/libstdc++.so` whose 32-bit runtime is not installed, as Arch's gcc
+                            // package ships) names nothing that can be linked: hash its spelling and skip it instead of failing.
+                            let meta = match stat_meta(full.0.as_str()) {
+                                Ok(meta) => meta,
+                                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                                    sha.update(b"X");
+                                    sha.update(raw_link.as_bytes());
+                                    continue;
+                                }
+                                Err(error) => return Err(NativeSettingError::NoSdk { path: GuardedString::from_str_in(full.0.as_str(), alloc), error }),
+                            };
                             if meta.is_file() {
                                 let real_target = resolved_probe(full.0.as_str())?;
                                 let (target_tag, target_spelling) =
