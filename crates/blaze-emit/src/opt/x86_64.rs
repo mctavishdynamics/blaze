@@ -7947,8 +7947,9 @@ fn emit_x64_alu_mem_inst<'a>(
                             if bits == 64 || bits == 32 {
                                 x64::bswap(&mut code, bits == 64, rd);
                             } else if bits == 16 {
-                                x64::shift_ri(&mut code, false, 1, rd, 8);
-                                x64::movzx_w(&mut code, rd, rd);
+                                // 16-bit swap: `bswap r32; shr r32, 16` (was `ror r32, 8` + movzx, i.e. x >> 8; upstream 537a53bb3).
+                                x64::bswap(&mut code, false, rd);
+                                x64::shift_ri(&mut code, false, 5, rd, 16);
                             }
                         }
                         Op::Bitrev => {
