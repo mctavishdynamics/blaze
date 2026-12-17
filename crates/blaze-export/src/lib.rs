@@ -34,6 +34,7 @@ pub mod eh_out;
 pub mod elf;
 pub mod error;
 pub mod export;
+mod glibc_versions;
 pub mod input;
 #[path = "incremental_host.rs"]
 pub mod incremental;
