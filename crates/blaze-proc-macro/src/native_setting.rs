@@ -876,8 +876,15 @@ pub fn resolve_linux_sysroot<'a>(
                             let raw_link = raw_link_os
                                 .to_str()
                                 .ok_or_else(|| NativeSettingError::NotUtf8 { path: String::from_str_in(full.as_str(), alloc) })?;
-                            let meta = stat_meta(full.as_str())
-                                .map_err(|error| NativeSettingError::NoSdk { path: String::from_str_in(full.as_str(), alloc), error })?;
+                            let meta = match stat_meta(full.as_str()) {
+                                Ok(meta) => meta,
+                                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                                    sha.update(b"X");
+                                    sha.update(raw_link.as_bytes());
+                                    continue;
+                                }
+                                Err(error) => return Err(NativeSettingError::NoSdk { path: String::from_str_in(full.as_str(), alloc), error }),
+                            };
                             if meta.is_file() {
                                 let real_target = resolved(
                                     &full,
