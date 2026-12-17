@@ -363,12 +363,43 @@ pub(crate) fn command_parts(
         return Ok(std::vec::Vec::new_in(Global));
     }
     let identity = sdk_identity(env);
+    // popcorn-local: a run's answers to `rustc` questions come from the fact shim beside this binary
+    // (D112, N7), so the shim's bytes are an input of every run. Without them in the key, a result (or a
+    // failure) made under one shim was replayed after the shim changed (gate item 1, 17 Dec 2026).
+    let shim = shim_identity(env);
+    let keys = keys.map(move |(subject, crate_key, ran_as)| {
+        let mut h = blaze_ids::Hasher::new("blaze-cli script crate and fact shim 1");
+        (subject, h.id(&crate_key).part(&shim).finish(), ran_as)
+    });
     if let Some(NativeSysrootId::Macos(id)) = identity {
         let sdk = env.sdk.map_err(|why| CliError::Sdk(blaze_own::text::format(env.heap.shared(), core::format_args!("{why}"))))?;
         let tree = probes.encode_sdk_hex(cx, sdk, env.heap.shared()).map_err(|why| CliError::Sdk(why.detail))?;
         return Ok(darwin_parts(keys, id, tree));
     }
     Ok(parts(keys, identity))
+}
+
+/// The digest of the fact shim beside this binary (`<exe dir>/blaze-fact-shim`), or of the reason
+/// it could not be read: each distinct shim (or its absence) keys its own runs.
+fn shim_identity(env: &FetchEnv<'_>) -> [u8; 32] {
+    let mut h = blaze_ids::Hasher::new("blaze-cli fact shim bytes 1");
+    match env.exe_dir {
+        Ok(dir) => {
+            let path = std::path::Path::new(dir).join(blaze_build_script::fact_shim::SHIM_NAME);
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    h.part(&[1u8]).part(&bytes);
+                }
+                Err(error) => {
+                    h.part(&[2u8]).part(error.kind().to_string().as_bytes());
+                }
+            }
+        }
+        Err(_) => {
+            h.part(&[3u8]);
+        }
+    }
+    h.finish().0
 }
 
 fn darwin_parts(
