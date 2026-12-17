@@ -191,7 +191,11 @@ const DF_1_NOW: u64 = 0x1;
 /// `DF_1_NOW | DF_1_PIE`.
 const DF_1: u64 = DF_1_NOW | 0x0800_0000;
 /// The base dynamic section's entries (excluding extra native `DT_NEEDED` and `DT_INIT_ARRAY`).
-const DYN_COUNT: u64 = 16;
+/// (+3: `DT_VERSYM`, `DT_VERNEED`, `DT_VERNEEDNUM` when x86-64 glibc imports need versions.)
+const DYN_COUNT: u64 = 19;
+const DT_VERSYM: u64 = 0x6FFF_FFF0;
+const DT_VERNEED: u64 = 0x6FFF_FFFE;
+const DT_VERNEEDNUM: u64 = 0x6FFF_FFFF;
 
 pub(crate) const R_AARCH64_ABS64: u64 = 257;
 pub(crate) const R_AARCH64_GLOB_DAT: u64 = 1025;
@@ -751,6 +755,55 @@ fn write_image_par<'a, R: ExportRunner>(
         dynstr.extend_from_slice(exp.name.as_bytes());
         dynstr.push(0);
     }
+    // Symbol versions. glibc's `ld.so` binds an unversioned reference to a name's oldest (base)
+    // version, which on x86-64 is often a compat one with other semantics (`realpath@GLIBC_2.2.5`
+    // refuses a NULL buffer); bind each such import to the default version a static linker picks.
+    // AArch64 glibc (base 2.17) has no such names, so its images stay unversioned.
+    let mut versym: AVec<'_, u16> = Vec::new_in(alloc);
+    // (library, version, version name's DT_STRTAB offset, version index)
+    let mut needs: AVec<'_, (&'static str, &'static str, u32, u16)> = Vec::new_in(alloc);
+    if arch == ElfArch::X86_64 {
+        versym.push(0);
+        let mut names: AVec<'_, &[u8]> = Vec::new_in(alloc);
+        for &idx in kept.iter() {
+            let imp_idx = usize_of(u64::from(idx), "a program import index")?;
+            if let Some(import) = laid.imports.get(imp_idx) {
+                names.push(import.name.as_bytes());
+            }
+        }
+        if let Some(m) = native {
+            for imp in m.imports.iter() {
+                names.push(imp.name);
+            }
+        }
+        for name in names.iter() {
+            let found = crate::glibc_versions::X86_64_GLIBC_DEFAULTS
+                .binary_search_by(|&(n, _, _)| n.as_bytes().cmp(name))
+                .ok()
+                .and_then(|i| crate::glibc_versions::X86_64_GLIBC_DEFAULTS.get(i));
+            let Some(&(_, lib, ver)) = found else {
+                versym.push(1);
+                continue;
+            };
+            let have = needs.iter().find(|&&(l, v, _, _)| l == lib && v == ver).map(|&(_, _, _, i)| i);
+            let ndx = match have {
+                Some(i) => i,
+                None => {
+                    let i = u16::try_from(needs.len() + 2)
+                        .map_err(|_| ExportError::TooLarge { what: "ELF version needs", len: u64::try_from(needs.len()).unwrap_or(u64::MAX) })?;
+                    let at = u32_of(dynstr.len(), "DT_STRTAB offset")?;
+                    dynstr.extend_from_slice(ver.as_bytes());
+                    dynstr.push(0);
+                    needs.push((lib, ver, at, i));
+                    i
+                }
+            };
+            versym.push(ndx);
+        }
+        for _ in exports {
+            versym.push(1);
+        }
+    }
     let dynstr_at = u64_of(meta.len(), "meta offset")?;
     meta.extend_from_slice(&dynstr);
     bytes::pad(&mut meta, 8);
@@ -784,6 +837,51 @@ fn write_image_par<'a, R: ExportRunner>(
         bytes::u32(&mut meta, c);
     }
     bytes::pad(&mut meta, 8);
+    let mut ver_tables: Option<(u64, u64, u64)> = None;
+    if !needs.is_empty() {
+        let versym_at = u64_of(meta.len(), "meta offset")?;
+        for &v in versym.iter() {
+            bytes::u16(&mut meta, v);
+        }
+        bytes::pad(&mut meta, 8);
+        let verneed_at = u64_of(meta.len(), "meta offset")?;
+        let mut libs: AVec<'_, &'static str> = Vec::new_in(alloc);
+        for &(lib, _, _, _) in needs.iter() {
+            if !libs.contains(&lib) {
+                libs.push(lib);
+            }
+        }
+        for (li, &lib) in libs.iter().enumerate() {
+            let file = match lib {
+                "libc.so.6" => needed_libc,
+                "libm.so.6" => needed_libm,
+                _ => needed_libgcc_s,
+            };
+            let cnt = needs.iter().filter(|&&(l, _, _, _)| l == lib).count();
+            let last_lib = li + 1 == libs.len();
+            // `Elf64_Verneed`: vn_version, vn_cnt, vn_file, vn_aux, vn_next.
+            bytes::u16(&mut meta, 1);
+            bytes::u16(&mut meta, u16::try_from(cnt).map_err(|_| ExportError::TooLarge { what: "ELF version needs", len: u64::try_from(cnt).unwrap_or(u64::MAX) })?);
+            bytes::u32(&mut meta, file);
+            bytes::u32(&mut meta, 16);
+            bytes::u32(&mut meta, if last_lib { 0 } else { u32_of(16 + 16 * cnt, "vn_next")? });
+            let mut k = 0usize;
+            for &(l, ver, at, ndx) in needs.iter() {
+                if l != lib {
+                    continue;
+                }
+                k += 1;
+                // `Elf64_Vernaux`: vna_hash, vna_flags, vna_other, vna_name, vna_next.
+                bytes::u32(&mut meta, elf_sysv_hash(ver.as_bytes()));
+                bytes::u16(&mut meta, 0);
+                bytes::u16(&mut meta, ndx);
+                bytes::u32(&mut meta, at);
+                bytes::u32(&mut meta, if k == cnt { 0 } else { 16 });
+            }
+        }
+        bytes::pad(&mut meta, 8);
+        ver_tables = Some((versym_at, verneed_at, u64_of(libs.len(), "DT_VERNEEDNUM")?));
+    }
     let rela_at = u64_of(meta.len(), "meta offset")?;
     let got_at = laid.got_at;
     let got_end = got_at + 8 * u64_of(laid.imports.len(), "program GOT length")?;
@@ -1056,6 +1154,11 @@ fn write_image_par<'a, R: ExportRunner>(
         (DT_FLAGS, dt_flags),
         (DT_FLAGS_1, dt_flags_1),
     ]);
+    if let Some((versym_at, verneed_at, verneed_num)) = ver_tables {
+        dyn_entries.push((DT_VERSYM, meta_at + versym_at));
+        dyn_entries.push((DT_VERNEED, meta_at + verneed_at));
+        dyn_entries.push((DT_VERNEEDNUM, verneed_num));
+    }
     if !is_dylib {
         dyn_entries.push((DT_DEBUG, 0));
     }

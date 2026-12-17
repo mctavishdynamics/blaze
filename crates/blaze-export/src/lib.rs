@@ -33,6 +33,7 @@ pub mod eh_out;
 pub mod elf;
 pub mod error;
 pub mod export;
+mod glibc_versions;
 pub mod input;
 pub mod layout;
 pub mod macho;
