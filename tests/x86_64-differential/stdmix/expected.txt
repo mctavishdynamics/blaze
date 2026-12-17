@@ -1,0 +1,7 @@
+ints    f8f170191bd26a84
+wide    a0fc957ee83a99fa
+floats  18eed9412ba0e3ad
+data    6b2f6eae3d8ca053
+strings 3020c716e4bb93df
+slices  cb6a5eac03ed4fb9
+control d357c96162e406fc
