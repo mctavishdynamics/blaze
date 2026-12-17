@@ -1,6 +1,6 @@
 //! The vector path a call runs on, chosen once by the caller and passed in (rule 75).
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(mblaze)))]
 use crate::vector::Avx2;
 
 /// Which of the three paths a call takes. Every path gives the same answer on every input; the
@@ -19,7 +19,7 @@ pub(crate) enum Path {
     /// `core::simd` at 32 lanes inside `#[target_feature(enable = "avx2")]` functions, with
     /// `vpshufb` for the table lookups (`swizzle_dyn` picks its instruction by the crate's
     /// static features, so it cannot see AVX2 enabled per function).
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     Avx2(Avx2),
 }
 
@@ -39,7 +39,7 @@ impl Cpu {
     /// AVX2 must be usable wherever this value or any of its copies runs, including
     /// after thread migration. This includes OS support for saving YMM state, as
     /// checked by `is_x86_feature_detected!("avx2")`.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     #[expect(blaze::forbid_unsafe_by_default, reason = "The caller guarantees AVX2 and OS support for every use of this Cpu")]
     // SAFETY: only the caller can establish this machine-wide guarantee in no_std.
     pub const unsafe fn avx2_unchecked() -> Cpu {
@@ -53,7 +53,7 @@ impl Cpu {
         match self.path {
             Path::Scalar => "scalar",
             Path::Portable => "baseline vectors",
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", not(mblaze)))]
             Path::Avx2(_) => "avx2",
         }
     }
@@ -63,7 +63,7 @@ impl Cpu {
         let (wide, baseline): (Option<Cpu>, Option<Cpu>) = match self.path {
             Path::Scalar => (None, None),
             Path::Portable => (None, Some(Cpu::BASELINE)),
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", not(mblaze)))]
             Path::Avx2(_) => (Some(self), Some(Cpu::BASELINE)),
         };
         wide.into_iter().chain(baseline).chain(core::iter::once(Cpu::SCALAR))

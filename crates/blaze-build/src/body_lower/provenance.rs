@@ -117,7 +117,7 @@ impl<'a, A: Allocator + Copy> Lower<'a, '_, '_, '_, '_, '_, '_, A> {
         &mut self, ty: PTy, query: TypeQuery,
         mut check_leaf: impl FnMut(&mut Self, PTy) -> Result<bool, BuildError>,
     ) -> Result<bool, BuildError> {
-        let mut pending = scratch(CapVec::new(), self.air.1);
+        let mut pending = scratch(CapVec::<(PTy, TypeQuery, u32)>::new(), self.air.1);
         let mut seen = PtyMap::new_in(self.backing);
         let mut current = Some((ty, query, 0u32));
         let mut remaining = crate::drop_facts::SEEN_CAP;

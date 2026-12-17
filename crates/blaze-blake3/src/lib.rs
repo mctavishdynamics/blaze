@@ -57,7 +57,7 @@
 #![deny(blaze::sans_io_core, blaze::std_use, blaze::implicit_allocator, blaze::process_static)]
 #![deny(unsafe_code)]
 #![cfg_attr(
-    not(any(target_arch = "x86_64", all(target_arch = "aarch64", target_os = "linux", not(miri)))),
+    not(any(all(target_arch = "x86_64", not(mblaze)), all(target_arch = "aarch64", target_os = "linux", not(miri)))),
     forbid(unsafe_code)
 )]
 
@@ -387,7 +387,7 @@ pub(crate) fn single(e: Engine, cv: &[u32; 8], block: &[u32; 16], counter: u64, 
     match e.single {
         Single::Scalar => compress(cv, block, counter, block_len, flags),
         Single::Rows => {
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", not(mblaze)))]
             {
                 x86::rows(e.isa, cv, block, counter, block_len, flags)
             }
@@ -395,7 +395,7 @@ pub(crate) fn single(e: Engine, cv: &[u32; 8], block: &[u32; 16], counter: u64, 
             {
                 compress(cv, block, counter, block_len, flags)
             }
-            #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+            #[cfg(not(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64")))]
             {
                 rows::compress(cv, block, counter, block_len, flags)
             }
@@ -1204,11 +1204,11 @@ pub(crate) fn many_on(e: Engine, key: &[u32; 8], flags: u32, inputs: &[&[u8]], o
 
 /// [`many_of`] at `L` lanes on the instructions the engine's [`Isa`] proves.
 fn many_lanes<const L: usize>(e: Engine, key: &[u32; 8], flags: u32, inputs: &[&[u8]], out: &mut [[u8; OUT_LEN]]) {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     {
         x86::many::<L>(e, key, flags, inputs, out)
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", not(mblaze))))]
     {
         many_of::<L>(e, key, flags, inputs, out)
     }
@@ -1322,7 +1322,7 @@ fn many_of<const N: usize>(e: Engine, key: &[u32; 8], flags: u32, inputs: &[&[u8
 /// and AVX2 both. Each proof includes the implied features and OS register support.
 /// The functions operate on ordinary borrowed arrays and slices with no extra
 /// alignment, aliasing or length requirements for memory safety.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(mblaze)))]
 #[expect(unsafe_code, reason = "Isa proves CPU and OS support for each target-feature call")]
 mod x86 {
     use crate::engine::{Engine, Isa, IsaKind};

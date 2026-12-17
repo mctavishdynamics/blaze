@@ -11,7 +11,7 @@
 // Match the x86 and arm module gates in classify.rs. Scalar builds have no unsafe code.
 #[cfg_attr(
     any(
-        all(target_arch = "x86_64", any(test, target_feature = "sse2")),
+        all(all(target_arch = "x86_64", not(mblaze)), any(test, target_feature = "sse2")),
         all(target_arch = "aarch64", any(test, target_feature = "neon"))
     ),
     expect(unsafe_code, reason = "feature-gated SIMD calls and unaligned loads of full chunks")

@@ -91,10 +91,10 @@ pub(crate) enum IsaKind {
     /// The target's baseline, using scalar compression on AArch64 and SSE2 on x86-64.
     Baseline,
     /// x86-64's AVX2: the lanes compiled inside `#[target_feature(enable = "avx2")]` functions.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     Avx2,
     /// x86-64's AVX-512F: the lanes compiled inside `#[target_feature(enable = "avx512f")]`.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     Avx512,
 }
 
@@ -103,7 +103,7 @@ impl Isa {
     pub const BASELINE: Isa = Isa { kind: IsaKind::Baseline };
 
     // Dispatch may inspect the proof but cannot construct it from an IsaKind.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     pub(crate) const fn kind(self) -> IsaKind {
         self.kind
     }
@@ -114,7 +114,7 @@ impl Isa {
     ///
     /// Every CPU that uses this value or its copies must support AVX2 and its
     /// prerequisites (including AVX and SSE4.2), with OS support for XMM/YMM state.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     #[expect(unsafe_code, reason = "a constructor whose contract is the CPU's AVX2")]
     pub const unsafe fn avx2_unchecked() -> Isa {
         Isa { kind: IsaKind::Avx2 }
@@ -127,7 +127,7 @@ impl Isa {
     /// Every CPU that uses this value or its copies must support AVX-512F and its
     /// prerequisites (including AVX2, FMA and F16C), with OS support for XMM,
     /// YMM, ZMM and opmask state.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     #[expect(unsafe_code, reason = "a constructor whose contract is the CPU's AVX-512F")]
     pub const unsafe fn avx512_unchecked() -> Isa {
         Isa { kind: IsaKind::Avx512 }
@@ -136,7 +136,7 @@ impl Isa {
     /// The widest this CPU has, by [`crate::cpu`]: AVX-512F, else AVX2, else the baseline. On
     /// aarch64 the baseline, a constant.
     pub fn detected() -> Isa {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(mblaze)))]
         {
             use crate::cpu;
             // AVX-512F's CPUs all have AVX2 (every one Intel and AMD made), and the OS check of
@@ -157,15 +157,15 @@ impl Isa {
             IsaKind::Baseline => {
                 if cfg!(target_arch = "aarch64") {
                     "scalar"
-                } else if cfg!(target_arch = "x86_64") {
+                } else if cfg!(all(target_arch = "x86_64", not(mblaze))) {
                     "sse2"
                 } else {
                     "baseline"
                 }
             }
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", not(mblaze)))]
             IsaKind::Avx2 => "avx2",
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", not(mblaze)))]
             IsaKind::Avx512 => "avx512f",
         }
     }
@@ -181,9 +181,9 @@ impl Isa {
                     Degree::Eight
                 }
             }
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", not(mblaze)))]
             IsaKind::Avx2 => Degree::Eight,
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", not(mblaze)))]
             IsaKind::Avx512 => Degree::Sixteen,
         }
     }
@@ -198,7 +198,7 @@ impl Isa {
                     Pair::Lanes
                 }
             }
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", not(mblaze)))]
             IsaKind::Avx2 | IsaKind::Avx512 => Pair::Lanes,
         }
     }

@@ -33,7 +33,7 @@ use crate::b3::ContextKey;
 pub mod b3;
 pub mod bits;
 #[cfg_attr(
-    any(target_arch = "aarch64", target_arch = "x86_64"),
+    any(target_arch = "aarch64", all(target_arch = "x86_64", not(mblaze))),
     expect(unsafe_code, reason = "CRC32C instructions require the CPU feature checks in crc32c")
 )]
 pub mod crc32c;

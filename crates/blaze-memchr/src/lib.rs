@@ -13,7 +13,7 @@
 #![deny(unsafe_code)]
 #![cfg_attr(
     not(any(
-        target_arch = "x86_64",
+        all(target_arch = "x86_64", not(mblaze)),
         all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"),
     )),
     forbid(unsafe_code)

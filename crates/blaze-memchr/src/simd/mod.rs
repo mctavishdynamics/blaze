@@ -165,28 +165,28 @@ pub use scan::*;
 pub mod neon;
 pub mod scalar_oracle;
 pub mod swar;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(mblaze)))]
 pub mod x86;
 
 #[cfg(all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"))]
 pub use neon::ByteChunk;
 #[cfg(not(any(
     all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"),
-    all(target_arch = "x86_64", any(target_feature = "sse2", target_feature = "avx2")),
+    all(all(target_arch = "x86_64", not(mblaze)), any(target_feature = "sse2", target_feature = "avx2")),
 )))]
 pub use swar::ByteChunk;
-#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[cfg(all(all(target_arch = "x86_64", not(mblaze)), target_feature = "avx2"))]
 pub use x86::avx2::ByteChunk;
-#[cfg(all(target_arch = "x86_64", target_feature = "sse2", not(target_feature = "avx2")))]
+#[cfg(all(all(target_arch = "x86_64", not(mblaze)), target_feature = "sse2", not(target_feature = "avx2")))]
 pub use x86::sse2::ByteChunk;
 
 /// Reports the byte-scanning backend selected at compile time.
 pub const fn simd_backend_name() -> &'static str {
     if cfg!(all(target_arch = "aarch64", target_feature = "neon", target_endian = "little")) {
         "neon-16"
-    } else if cfg!(all(target_arch = "x86_64", target_feature = "avx2")) {
+    } else if cfg!(all(all(target_arch = "x86_64", not(mblaze)), target_feature = "avx2")) {
         "avx2-32"
-    } else if cfg!(all(target_arch = "x86_64", target_feature = "sse2")) {
+    } else if cfg!(all(all(target_arch = "x86_64", not(mblaze)), target_feature = "sse2")) {
         "sse2-16"
     } else {
         "swar-8"

@@ -26,7 +26,7 @@
         not(any(
             all(target_arch = "aarch64", target_endian = "little", target_feature = "neon", target_feature = "sha2"),
             all(
-                target_arch = "x86_64", target_feature = "sse2",
+                all(target_arch = "x86_64", not(mblaze)), target_feature = "sse2",
                 target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1"
             )
         ))
@@ -59,7 +59,7 @@ const AARCH64_SHA2: bool = cfg!(all(
 /// Whether the build enables SHA-NI, SSSE3 and SSE4.1 for every CPU it runs on.
 const X86_SHA_NI: bool = cfg!(all(
     not(miri),
-    target_arch = "x86_64",
+    all(target_arch = "x86_64", not(mblaze)),
     target_feature = "sse2",
     target_feature = "sha",
     target_feature = "ssse3",
@@ -191,7 +191,7 @@ impl Sha256 {
         any(
             all(target_arch = "aarch64", target_endian = "little", target_feature = "neon", target_feature = "sha2"),
             all(
-                target_arch = "x86_64", target_feature = "sse2",
+                all(target_arch = "x86_64", not(mblaze)), target_feature = "sse2",
                 target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1"
             )
         )
@@ -211,7 +211,7 @@ fn compress(state: &mut [u32; 8], blocks: &[u8]) {
         return unsafe { aarch64::compress(state, blocks) };
     }
     #[cfg(all(
-        not(miri), target_arch = "x86_64", target_feature = "sse2",
+        not(miri), all(target_arch = "x86_64", not(mblaze)), target_feature = "sse2",
         target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1"
     ))]
     if X86_SHA_NI {
@@ -264,7 +264,7 @@ fn portable(state: &mut [u32; 8], blocks: &[u8]) {
     any(
         all(target_arch = "aarch64", target_endian = "little", target_feature = "neon", target_feature = "sha2"),
         all(
-            target_arch = "x86_64", target_feature = "sse2",
+            all(target_arch = "x86_64", not(mblaze)), target_feature = "sse2",
             target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1"
         )
     )
@@ -391,7 +391,7 @@ mod aarch64 {
 
 #[cfg(all(
     not(miri),
-    target_arch = "x86_64",
+    all(target_arch = "x86_64", not(mblaze)),
     target_feature = "sse2",
     target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1"
 ))]

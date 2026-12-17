@@ -54,7 +54,7 @@ pub fn crc32c(bytes: &[u8]) -> u32 {
 
 /// The CRC-32C of `a` followed by `bytes`, given `crc == crc32c(a)`.
 pub fn extend(crc: u32, bytes: &[u8]) -> u32 {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     if blaze_blake3::cpu::has(blaze_blake3::cpu::Feature::Sse42) {
         // SAFETY: the CPU has SSE4.2, checked just above.
         return !unsafe { x86::raw(!crc, bytes) };
@@ -96,35 +96,35 @@ fn portable(mut state: u32, bytes: &[u8]) -> u32 {
 /// Bytes per stream in one round of the three-stream loops: a power of two, so [`SHIFT`] is
 /// built by squaring. A 64 KiB group is five rounds and a 4 KiB tail, which takes two rounds of
 /// [`SMALL`] and 1 KiB on one stream.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 const STREAM: usize = 4096;
 
 /// Bytes per stream of the rounds after the [`STREAM`] ones, so that at most `3 * SMALL` bytes
 /// run on one stream at the instruction's latency, not its throughput.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 const SMALL: usize = 512;
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 const _: () = assert!(STREAM.is_power_of_two() && SMALL.is_power_of_two() && SMALL % 8 == 0);
 
 /// What [`STREAM`] zero bytes do to a register: a linear map over GF(2) (multiplication by
 /// x^(8·STREAM) mod the polynomial), split by input byte, so applying it is four lookups.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 const SHIFT: Shift = shift_table(STREAM);
 
 /// [`SHIFT`] for [`SMALL`] zero bytes.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 const SHIFT_SMALL: Shift = shift_table(SMALL);
 
 /// Each round's stream length with what that many zero bytes do, longest first.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 const ROUNDS: [(usize, &Shift); 2] = [(STREAM, &SHIFT), (SMALL, &SHIFT_SMALL)];
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 type Shift = [[u32; 256]; 4];
 
 /// The image of `v` under the linear map whose image of bit `i` is `columns[i]`.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 const fn apply(columns: &[u32; 32], v: u32) -> u32 {
     let mut out = 0;
     let mut bit = 0;
@@ -138,7 +138,7 @@ const fn apply(columns: &[u32; 32], v: u32) -> u32 {
 }
 
 /// What `stream` zero bytes do to a register, `stream` a power of two.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 const fn shift_table(stream: usize) -> Shift {
     let mut columns = [0; 32];
     let mut bit = 0;
@@ -173,7 +173,7 @@ const fn shift_table(stream: usize) -> Shift {
 }
 
 /// The register after the zero bytes `table` is of, starting from `state`.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 fn shift(table: &Shift, state: u32) -> u32 {
     let [t0, t1, t2, t3] = table;
     let [a, b, c, d] = state.to_le_bytes();
@@ -183,13 +183,13 @@ fn shift(table: &Shift, state: u32) -> u32 {
 /// The register after three consecutive blocks of the length `table` is of, from the registers
 /// of each run alone: `a` from the real starting state, `b` and `c` from 0. A register is linear
 /// in its start and its bytes, so a block's run from 0 adds onto the shifted register before it.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 fn combine(table: &Shift, a: u32, b: u32, c: u32) -> u32 {
     shift(table, shift(table, a) ^ b) ^ c
 }
 
 /// Each stream is a whole number of little-endian words.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
 #[inline(always)]
 fn words(mut bytes: &[u8]) -> impl Iterator<Item = u64> + '_ {
     core::iter::from_fn(move || {
@@ -199,7 +199,7 @@ fn words(mut bytes: &[u8]) -> impl Iterator<Item = u64> + '_ {
     })
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(mblaze)))]
 mod x86 {
     use core::arch::x86_64::{_mm_crc32_u8, _mm_crc32_u64};
 
@@ -311,7 +311,7 @@ mod tests {
         !portable(!crc, bytes)
     }
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", not(mblaze)))]
     fn extend_sse42(crc: u32, bytes: &[u8]) -> u32 {
         assert!(std::arch::is_x86_feature_detected!("sse4.2"));
         // SAFETY: the CPU has SSE4.2, asserted just above.
@@ -329,7 +329,7 @@ mod tests {
     fn paths() -> Vec<(&'static str, fn(u32, &[u8]) -> u32)> {
         let mut out: Vec<(&'static str, fn(u32, &[u8]) -> u32)> =
             vec![("portable", extend_portable)];
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", not(mblaze)))]
         if std::arch::is_x86_feature_detected!("sse4.2") {
             out.push(("sse4.2", extend_sse42));
         }
@@ -466,7 +466,7 @@ mod tests {
         }
     }
 
-    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    #[cfg(any(all(target_arch = "x86_64", not(mblaze)), target_arch = "aarch64"))]
     #[test]
     fn shift_is_stream_zero_bytes() {
         let mut rng = SplitMix64::new(7);
