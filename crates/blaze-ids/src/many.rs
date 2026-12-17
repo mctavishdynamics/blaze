@@ -9,7 +9,7 @@
 
 use core::alloc::Allocator;
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", any()))]
 use blaze_blake3::cpu::{self, Feature};
 use blaze_blake3::{
     CHUNK_END, CHUNK_START, DERIVE_KEY_MATERIAL, ROOT,
@@ -160,7 +160,7 @@ fn last_blocks(
     group: usize,
     out: &mut [ContentId],
 ) {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     {
         if cpu::has(Feature::Avx512f) {
             return x86::last_blocks_avx512(inputs, members, start, group, out);
@@ -277,7 +277,7 @@ pub(crate) fn leading_lanes(
     blocks: usize,
     cvs: &mut blaze_own::Vec<[u32; 8], impl Allocator>,
 ) {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     {
         if cpu::has(Feature::Avx512f) {
             return x86::leading_lanes_avx512(key, inputs, members, blocks, cvs);
@@ -320,7 +320,7 @@ fn leading_lanes_of<const N: usize>(
 /// the transposed state one 512-bit register, the rotates `vprord`) and for AVX2 at 8 (one
 /// 256-bit register a word), where the baseline would give them SSE2's two 128-bit registers
 /// a word and three instructions a rotate.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", any()))]
 #[allow(unsafe_code)]
 mod x86 {
     use core::alloc::Allocator;

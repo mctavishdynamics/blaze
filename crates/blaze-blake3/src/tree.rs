@@ -195,11 +195,11 @@ pub(crate) fn parent_block([left, right]: &[[u32; 8]; 2]) -> [u32; 16] {
 
 /// [`chunks_of`] at `L` lanes on the instructions `isa` proves.
 fn chunks_lanes<const L: usize>(isa: Isa, key: &[u32; 8], flags: u32, whole: &[[u8; CHUNK_LEN]], counter: u64, out: &mut [[u32; 8]]) {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     {
         crate::x86::chunks::<L>(isa, key, flags, whole, counter, out)
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", any())))]
     {
         let _baseline: Isa = isa;
         chunks_of::<L>(key, flags, whole, counter, out)
@@ -208,11 +208,11 @@ fn chunks_lanes<const L: usize>(isa: Isa, key: &[u32; 8], flags: u32, whole: &[[
 
 /// [`parents_of`] at `L` lanes on the instructions `isa` proves.
 fn parents_lanes<const L: usize>(isa: Isa, key: &[u32; 8], flags: u32, pairs: &[[[u32; 8]; 2]], out: &mut [[u32; 8]]) {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     {
         crate::x86::parents::<L>(isa, key, flags, pairs, out)
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", any())))]
     {
         let _baseline: Isa = isa;
         parents_of::<L>(key, flags, pairs, out)

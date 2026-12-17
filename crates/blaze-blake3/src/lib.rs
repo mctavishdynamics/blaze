@@ -367,11 +367,11 @@ pub(crate) fn single(e: Engine, cv: &[u32; 8], block: &[u32; 16], counter: u64, 
     match e.single {
         Single::Scalar => compress(cv, block, counter, block_len, flags),
         Single::Rows => {
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", any()))]
             {
                 x86::rows(e.isa, cv, block, counter, block_len, flags)
             }
-            #[cfg(not(target_arch = "x86_64"))]
+            #[cfg(not(all(target_arch = "x86_64", any())))]
             {
                 rows::compress(cv, block, counter, block_len, flags)
             }
@@ -1031,11 +1031,11 @@ pub(crate) fn many_on(e: Engine, key: &[u32; 8], flags: u32, inputs: &[&[u8]], o
 
 /// [`many_of`] at `L` lanes on the instructions the engine's [`Isa`] proves.
 fn many_lanes<const L: usize>(e: Engine, key: &[u32; 8], flags: u32, inputs: &[&[u8]], out: &mut [[u8; OUT_LEN]]) {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     {
         x86::many::<L>(e, key, flags, inputs, out)
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", any())))]
     {
         many_of::<L>(e, key, flags, inputs, out)
     }
@@ -1134,7 +1134,7 @@ fn many_of<const N: usize>(e: Engine, key: &[u32; 8], flags: u32, inputs: &[&[u8
 /// `Avx2` is made only by [`Isa::avx2_unchecked`], whose caller promised the CPU has AVX2, or
 /// by [`Isa::detected`] after [`crate::cpu::has`] said so; one of kind `Avx512` likewise for AVX-512F
 /// and AVX2 both. A `#[target_feature]` function may run on such a CPU and on no other.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", any()))]
 #[allow(unsafe_code)]
 mod x86 {
     use crate::engine::{Engine, Isa, IsaKind};

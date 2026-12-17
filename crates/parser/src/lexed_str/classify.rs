@@ -116,7 +116,7 @@ const RECTANGLES: [(u16, u16, usize, u8); 15] = [
 ];
 
 /// The tables: A by low nibble, A by high nibble, B by low nibble, B by high nibble.
-#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+#[cfg_attr(not(all(target_arch = "x86_64", any())), allow(dead_code))]
 const NIBBLES: [[u8; 16]; 4] = {
     let mut tables = [[0u8; 16]; 4];
     let mut r = 0;
@@ -138,7 +138,7 @@ const NIBBLES: [[u8; 16]; 4] = {
 };
 
 /// The bits of tables A and B that make each class, in [`Raw`] order.
-#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+#[cfg_attr(not(all(target_arch = "x86_64", any())), allow(dead_code))]
 const NIBBLE_CLASSES: [(u8, u8); 6] =
     [(0x0F, 0), (0x30, 0), (0x40, 0), (0x80, 0x01), (0, 0x02), (0x01, 0x7D)];
 
@@ -218,7 +218,7 @@ fn fill_batch4(batch: &[u8; 256], carry: &mut (u64, u64), out: &mut [Block; RING
     unsafe { arm::fill_batch4_neon(batch, carry, out) }
 }
 
-#[cfg(all(target_arch = "x86_64", target_feature = "avx512bw", target_feature = "avx512vbmi"))]
+#[cfg(all(all(target_arch = "x86_64", any()), target_feature = "avx512bw", target_feature = "avx512vbmi"))]
 #[inline(always)]
 fn fill_batch4(batch: &[u8; 256], carry: &mut (u64, u64), out: &mut [Block; RING_BLOCKS]) {
     // SAFETY: the crate is built for AVX-512BW and VBMI, the `cfg` above.
@@ -226,7 +226,7 @@ fn fill_batch4(batch: &[u8; 256], carry: &mut (u64, u64), out: &mut [Block; RING
 }
 
 #[cfg(all(
-    target_arch = "x86_64",
+    all(target_arch = "x86_64", any()),
     target_feature = "avx2",
     not(all(target_feature = "avx512bw", target_feature = "avx512vbmi"))
 ))]
@@ -238,8 +238,8 @@ fn fill_batch4(batch: &[u8; 256], carry: &mut (u64, u64), out: &mut [Block; RING
 
 #[cfg(not(any(
     all(target_arch = "aarch64", target_feature = "neon"),
-    all(target_arch = "x86_64", target_feature = "avx2"),
-    all(target_arch = "x86_64", target_feature = "avx512bw", target_feature = "avx512vbmi"),
+    all(all(target_arch = "x86_64", any()), target_feature = "avx2"),
+    all(all(target_arch = "x86_64", any()), target_feature = "avx512bw", target_feature = "avx512vbmi"),
 )))]
 #[inline(always)]
 fn fill_batch4(batch: &[u8; 256], carry: &mut (u64, u64), out: &mut [Block; RING_BLOCKS]) {
@@ -249,30 +249,30 @@ fn fill_batch4(batch: &[u8; 256], carry: &mut (u64, u64), out: &mut [Block; RING
 }
 
 /// The kernel this build has, by name, for the benchmark's bound.
-#[cfg(all(target_arch = "x86_64", target_feature = "avx512bw", target_feature = "avx512vbmi"))]
+#[cfg(all(all(target_arch = "x86_64", any()), target_feature = "avx512bw", target_feature = "avx512vbmi"))]
 pub(super) const KERNEL: &str = "avx512vbmi";
 #[cfg(all(
-    target_arch = "x86_64",
+    all(target_arch = "x86_64", any()),
     target_feature = "avx2",
     not(all(target_feature = "avx512bw", target_feature = "avx512vbmi"))
 ))]
 pub(super) const KERNEL: &str = "avx2";
-#[cfg(all(target_arch = "x86_64", not(target_feature = "avx2")))]
+#[cfg(all(all(target_arch = "x86_64", any()), not(target_feature = "avx2")))]
 pub(super) const KERNEL: &str = "sse2";
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 pub(super) const KERNEL: &str = "neon";
-#[cfg(not(any(target_arch = "x86_64", all(target_arch = "aarch64", target_feature = "neon"))))]
+#[cfg(not(any(all(target_arch = "x86_64", any()), all(target_arch = "aarch64", target_feature = "neon"))))]
 pub(super) const KERNEL: &str = "scalar";
 
 /// The kernel this build has (see [`KERNEL`]).
-#[cfg(all(target_arch = "x86_64", target_feature = "avx512bw", target_feature = "avx512vbmi"))]
+#[cfg(all(all(target_arch = "x86_64", any()), target_feature = "avx512bw", target_feature = "avx512vbmi"))]
 #[inline(always)]
 fn raw_block(chunk: &[u8; 64]) -> Raw {
     // SAFETY: the crate is built for AVX-512BW and VBMI, the `cfg` above.
     unsafe { x86::raw_avx512(chunk) }
 }
 #[cfg(all(
-    target_arch = "x86_64",
+    all(target_arch = "x86_64", any()),
     target_feature = "avx2",
     not(all(target_feature = "avx512bw", target_feature = "avx512vbmi"))
 ))]
@@ -281,7 +281,7 @@ fn raw_block(chunk: &[u8; 64]) -> Raw {
     // SAFETY: the crate is built for AVX2, the `cfg` above.
     unsafe { x86::raw_avx2(chunk) }
 }
-#[cfg(all(target_arch = "x86_64", not(target_feature = "avx2")))]
+#[cfg(all(all(target_arch = "x86_64", any()), not(target_feature = "avx2")))]
 #[inline(always)]
 fn raw_block(chunk: &[u8; 64]) -> Raw {
     // SAFETY: SSE2 is part of every x86-64 target.
@@ -293,7 +293,7 @@ fn raw_block(chunk: &[u8; 64]) -> Raw {
     // SAFETY: the crate is built for NEON, the `cfg` above.
     unsafe { arm::raw_neon(chunk) }
 }
-#[cfg(not(any(target_arch = "x86_64", all(target_arch = "aarch64", target_feature = "neon"))))]
+#[cfg(not(any(all(target_arch = "x86_64", any()), all(target_arch = "aarch64", target_feature = "neon"))))]
 #[inline(always)]
 fn raw_block(chunk: &[u8; 64]) -> Raw {
     raw_scalar(chunk)
@@ -303,7 +303,7 @@ fn raw_block(chunk: &[u8; 64]) -> Raw {
 #[cfg(test)]
 pub(super) fn kernels() -> Vec<(&'static str, fn(&[u8; 64]) -> Raw)> {
     let mut out: Vec<(&'static str, fn(&[u8; 64]) -> Raw)> = vec![("scalar", |c| raw_scalar(c))];
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     {
         // SAFETY: SSE2 is part of every x86-64 target.
         out.push(("sse2", |c| unsafe { x86::raw_sse2(c) }));
@@ -464,7 +464,7 @@ impl<'a> Classes<'a> {
 
 /// Every x86-64 kernel, built whatever the target features, so the tests run each the CPU has;
 /// a build uses one.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", any()))]
 #[cfg_attr(not(test), allow(dead_code))]
 mod x86 {
     use core::arch::x86_64::*;

@@ -38,7 +38,7 @@ const AARCH64_SHA2: bool = cfg!(all(target_arch = "aarch64", target_feature = "s
 
 /// Whether the build enables SHA-NI, SSSE3 and SSE4.1 for every CPU it runs on.
 const X86_SHA_NI: bool = cfg!(all(
-    target_arch = "x86_64",
+    all(target_arch = "x86_64", any()),
     target_feature = "sha",
     target_feature = "ssse3",
     target_feature = "sse4.1"
@@ -149,13 +149,13 @@ fn compress(state: &mut [u32; 8], blocks: &[u8]) {
     };
     // SAFETY: the build enables SHA-NI, SSSE3 and SSE4.1 for every CPU it runs on
     // (`X86_SHA_NI`'s target features).
-    #[cfg(all(target_arch = "x86_64", target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1"))]
+    #[cfg(all(all(target_arch = "x86_64", any()), target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1"))]
     unsafe {
         x86::compress(state, blocks)
     };
     #[cfg(not(any(
         all(target_arch = "aarch64", target_feature = "sha2"),
-        all(target_arch = "x86_64", target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1")
+        all(all(target_arch = "x86_64", any()), target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1")
     )))]
     portable(state, blocks);
 }
@@ -165,7 +165,7 @@ fn compress(state: &mut [u32; 8], blocks: &[u8]) {
         not(test),
         any(
             all(target_arch = "aarch64", target_feature = "sha2"),
-            all(target_arch = "x86_64", target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1")
+            all(all(target_arch = "x86_64", any()), target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1")
         )
     ),
     expect(dead_code, reason = "this build compresses with the instructions; the tests hold them to this")
@@ -296,7 +296,7 @@ mod aarch64 {
 // Built where the build enables the instructions, and in the tests, which run it where std
 // detects them.
 #[cfg(all(
-    target_arch = "x86_64",
+    all(target_arch = "x86_64", any()),
     any(test, all(target_feature = "sha", target_feature = "ssse3", target_feature = "sse4.1"))
 ))]
 #[allow(unsafe_code)]

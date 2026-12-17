@@ -90,10 +90,10 @@ pub(crate) enum IsaKind {
     /// The target's baseline: NEON on aarch64, SSE2 on x86-64.
     Baseline,
     /// x86-64's AVX2: the lanes compiled inside `#[target_feature(enable = "avx2")]` functions.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     Avx2,
     /// x86-64's AVX-512F: the lanes compiled inside `#[target_feature(enable = "avx512f")]`.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     Avx512,
 }
 
@@ -108,7 +108,7 @@ impl Isa {
     /// The CPU this value is used on has AVX2 and the OS saves its registers (for example,
     /// `is_x86_feature_detected!("avx2")` said so): every function given this value may run
     /// AVX2 instructions.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     #[allow(unsafe_code, reason = "a constructor whose contract is the CPU's AVX2")]
     pub const unsafe fn avx2_unchecked() -> Isa {
         Isa { kind: IsaKind::Avx2 }
@@ -120,7 +120,7 @@ impl Isa {
     ///
     /// The CPU this value is used on has AVX-512F and AVX2 and the OS saves their registers:
     /// every function given this value may run AVX-512F and AVX2 instructions.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", any()))]
     #[allow(unsafe_code, reason = "a constructor whose contract is the CPU's AVX-512F")]
     pub const unsafe fn avx512_unchecked() -> Isa {
         Isa { kind: IsaKind::Avx512 }
@@ -129,7 +129,7 @@ impl Isa {
     /// The widest this CPU has, by [`crate::cpu`]: AVX-512F, else AVX2, else the baseline. On
     /// aarch64 the baseline, a constant.
     pub fn detected() -> Isa {
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(all(target_arch = "x86_64", any()))]
         {
             use crate::cpu;
             // AVX-512F's CPUs all have AVX2 (every one Intel and AMD made), and the OS check of
@@ -150,15 +150,15 @@ impl Isa {
             IsaKind::Baseline => {
                 if cfg!(target_arch = "aarch64") {
                     "neon"
-                } else if cfg!(target_arch = "x86_64") {
+                } else if cfg!(all(target_arch = "x86_64", any())) {
                     "sse2"
                 } else {
                     "baseline"
                 }
             }
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", any()))]
             IsaKind::Avx2 => "avx2",
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", any()))]
             IsaKind::Avx512 => "avx512f",
         }
     }
@@ -182,9 +182,9 @@ impl Isa {
                     Degree::Eight
                 }
             }
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", any()))]
             IsaKind::Avx2 => Degree::Eight,
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", any()))]
             IsaKind::Avx512 => Degree::Sixteen,
         }
     }
@@ -202,7 +202,7 @@ impl Isa {
                     Pair::Lanes
                 }
             }
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(all(target_arch = "x86_64", any()))]
             IsaKind::Avx2 | IsaKind::Avx512 => Pair::Lanes,
         }
     }
