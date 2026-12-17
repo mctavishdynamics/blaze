@@ -1,0 +1,18 @@
+swap 5 now 0
+cas ok Ok(0) now 1
+cas fail Err(1) now 1
+cas weak [Ok(1), Ok(1), Ok(1)]
+fetch_add 1 4 fetch_sub 5 fetch_or 3 fetch_and 19 fetch_xor 19 fetch_max 236 fetch_min 1000 now 3
+u64 swap 18446744073709551614 cas Ok(7) add 1099511627776 now 1099511627777
+u8 add 250 swap 4 cas Ok(3) now 4
+bool swap false cas Ok(true) or false now true
+usize upd Ok(1) now 10
+temp drops loaded 1 total 2
+after temp guard: try_lock ok true val true
+held: try_lock ok false
+released: try_lock ok true
+loop guards: try_lock ok true
+thread temp guard: try_lock ok true val 1
+after notify thread: try_lock ok true
+contended: try_lock ok true val 5
+condvar contended ok
